@@ -34,7 +34,8 @@ import javax.inject.Singleton
 @Singleton
 class AgentLiveNotificationManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val settings: LiveNotificationSettingsRepository
+    private val settings: LiveNotificationSettingsRepository,
+    private val islandNotifier: VivoIslandNotifier
 ) {
     /** 一个运行中的会话在通知里的展示信息。 */
     data class RunningSession(
@@ -83,6 +84,8 @@ class AgentLiveNotificationManager @Inject constructor(
         val manager = NotificationManagerCompat.from(context)
         if (running.isEmpty() || !settings.isEnabled() || inForeground()) {
             manager.cancel(NOTIFICATION_ID)
+            // 岛上那条和实时通知同生命周期：进前台/任务结束/开关关闭一并撤掉。
+            islandNotifier.cancel()
             return
         }
         val openAppIntent = PendingIntent.getActivity(
@@ -111,6 +114,9 @@ class AgentLiveNotificationManager @Inject constructor(
             .setRequestPromotedOngoing(true)
             .build()
         runCatching { manager.notify(NOTIFICATION_ID, notification) }
+        // vivo 原子岛/工作岛试点：有岛的设备（vivo_trans_island_mode=1）同步一条状态卡片，
+        // 非 vivo / 未启用时 notifier 内部直接跳过，不做额外判断。
+        islandNotifier.show(statusText = title, detail = body)
     }
 
     private fun inForeground(): Boolean =
